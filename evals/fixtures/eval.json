@@ -1,0 +1,25 @@
+{
+  "places": {
+    "orion mall": [
+      {"name":"Orion Mall North","address":"North Bengaluru","lat":13.10,"lon":77.60,"confidence":0.82},
+      {"name":"Orion Mall South","address":"South Bengaluru","lat":12.90,"lon":77.50,"confidence":0.77}
+    ]
+  },
+  "travel": {
+    "default": 10,
+    "college": {"museum":10,"temple":10,"park":10,"optional":10,"orion mall":10,"petrol":10,"closed museum":30,"must a":10,"must b":10},
+    "museum": {"temple":10,"park":10,"home":10},
+    "temple": {"museum":10,"park":10,"home":10},
+    "park": {"museum":10,"temple":10,"home":10},
+    "optional": {"must":10,"home":10},
+    "must": {"optional":10,"home":10},
+    "orion mall": {"home":10},
+    "petrol": {"home":10},
+    "closed museum": {"home":10},
+    "must a": {"must b":10,"home":10},
+    "must b": {"must a":10,"home":10}
+  },
+  "hours": {
+    "closed museum": {"open_at":"09:00","close_at":"10:45"}
+  }
+}
