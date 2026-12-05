@@ -1,0 +1,6 @@
+{
+  "home_city": "SET_ME",
+  "usual_mode": "driving",
+  "traffic_buffer": 1.3,
+  "buffer_between_stops_min": 0
+}

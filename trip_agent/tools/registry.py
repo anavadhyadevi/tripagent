@@ -39,6 +39,8 @@ class ToolRegistry:
         try:
             self._validate(tool.schema, args)
             result = tool.executor(args)
+            if isinstance(result, dict) and isinstance(result.get("ok"), bool):
+                return result
             return {"ok": True, "summary": "Tool completed", "data": result}
         except (TypeError, ValueError, ValidationError, KeyError) as exc:
             return {"ok": False, "summary": f"{tool.name} could not run", "error": str(exc), "hint": "Check arguments and current trip state, then retry."}
