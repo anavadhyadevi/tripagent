@@ -1,9 +1,0 @@
-pyproject.toml
-trip_agent/__init__.py
-trip_agent/config.py
-trip_agent/models.py
-tripagent.egg-info/PKG-INFO
-tripagent.egg-info/SOURCES.txt
-tripagent.egg-info/dependency_links.txt
-tripagent.egg-info/requires.txt
-tripagent.egg-info/top_level.txt
