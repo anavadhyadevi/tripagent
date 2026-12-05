@@ -26,6 +26,7 @@ class AgentState:
     verified_plan_id: str | None = None
     version: int = 0
     verified_version: int = -1
+    reviewer_repairs: int = 0
     steps: int = 0
     tokens_in: int = 0
     tokens_out: int = 0

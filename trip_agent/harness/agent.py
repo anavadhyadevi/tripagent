@@ -171,6 +171,15 @@ class TripAgent:
                 state.messages.append({"role":"assistant","content":response.text})
                 verdict = self._verify_final(state,response,registry)
                 if verdict["ok"]:
+                    if self.reviewer is not None:
+                        review = self.reviewer.review(state, state.plans[state.verified_plan_id])
+                        if not review.get("approved") and state.reviewer_repairs < 1:
+                            state.reviewer_repairs += 1
+                            state.messages.append({"role":"system","content":"The independent reviewer found issues: " + json.dumps(review.get("issues",[])) + ". Repair using tools and verify again."})
+                            continue
+                        if not review.get("approved"):
+                            state.finished = True
+                            return RunResult(state,render_verified_timeline(state.latest_report) + "\nReviewer review is unresolved; see the step trace for its concerns.")
                     state.finished = True
                     if self.memory and state.request:
                         self.memory.record_episode(self._request_summary(state.request), "feasible" if state.latest_report and state.latest_report.get("feasible") else "infeasible")
