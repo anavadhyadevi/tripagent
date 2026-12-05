@@ -23,6 +23,7 @@ class AgentState:
     failed_calls: dict[str, int] = field(default_factory=dict)
     latest_report: dict[str, Any] | None = None
     latest_plan_id: str | None = None
+    latest_plan_version: int = -1
     verified_plan_id: str | None = None
     version: int = 0
     verified_version: int = -1
@@ -32,4 +33,5 @@ class AgentState:
     tokens_out: int = 0
     run_id: str = field(default_factory=lambda: uuid4().hex)
     log_path: str = ""
+    wall_time_s: float = 0.0
     finished: bool = False

@@ -18,7 +18,11 @@ from trip_agent.tools.update_trip import update_trip
 def build_registry(provider: object, get_state: Callable[[], TripRequest], plans: dict[str, Plan], traffic_buffer: float = 1.3, *, state: object | None = None, memory: MemoryStore | None = None, plan_store: PlanStore | None = None, timezone: str = "Asia/Kolkata") -> ToolRegistry:
     """Create geocode, route, hours, optimize, and verify tools."""
     registry = ToolRegistry()
-    registry.register(Tool("geocode", "Resolve a place; do not guess when ambiguous.", {"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}, lambda a: geocode(a["query"], provider)))
+    def geocode_with_memory(args: dict) -> dict:
+        facts=getattr(state,"semantic",{}) if state is not None else {}
+        city=facts.get("home_city")
+        return geocode(args["query"],provider,city=city)
+    registry.register(Tool("geocode", "Resolve a place; do not guess when ambiguous.", {"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}, geocode_with_memory))
     registry.register(Tool("get_travel_time", "Get buffered driving time for one leg.", {"type":"object","properties":{"origin":{"type":"string"},"destination":{"type":"string"},"mode":{"type":"string"}},"required":["origin","destination"]}, lambda a: get_travel_time(a["origin"], a["destination"], provider, get_state().traffic_buffer or traffic_buffer, a.get("mode","driving"))))
     registry.register(Tool("get_opening_hours", "Look up best-effort opening hours.", {"type":"object","properties":{"place":{"type":"string"},"weekday":{"type":"string"}},"required":["place","weekday"]}, lambda a: get_opening_hours(a["place"], a["weekday"], provider)))
     registry.register(Tool("optimize_route", "Optimize the current trip constraints; supports what-if overrides.", {"type":"object","properties":{"exclude_stops":{"type":"array","items":{"type":"string"}},"stay_overrides":{"type":"object"},"depart_time_override":{"type":"string"}}}, lambda a: _optimize_tool(a, get_state(), provider, plans)))

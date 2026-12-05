@@ -74,3 +74,34 @@ class LiveHoursProvider(CachedHTTP):
             if hours:
                 return {"raw": hours, "weekday": weekday, "known": True}
         return None
+
+
+class LiveProviderBundle:
+    """Compose geocoding, OSRM routing, and Overpass hours behind one tool API."""
+    def __init__(self, cache_dir: str = ".cache", expiry_s: int = 86400) -> None:
+        self.geo=LiveGeoProvider(cache_dir,expiry_s)
+        self.routing=LiveRoutingProvider(cache_dir,expiry_s)
+        self.hours=LiveHoursProvider(cache_dir,expiry_s)
+        self._coordinates: dict[str,tuple[float,float]]={}
+
+    def geocode(self, query: str) -> list[dict]:
+        candidates=self.geo.geocode(query)
+        if candidates:
+            top=candidates[0]
+            self._coordinates[query.casefold()]=(float(top["lat"]),float(top["lon"]))
+            self._coordinates[str(top.get("name",query)).casefold()]=(float(top["lat"]),float(top["lon"]))
+        return candidates
+
+    def _coordinates_for(self, place: str) -> tuple[float,float]:
+        key=place.casefold()
+        if key not in self._coordinates:
+            candidates=self.geocode(place)
+            if not candidates:
+                raise ValueError(f"No geocoding result for {place}")
+        return self._coordinates[key]
+
+    def travel_minutes(self, origin: str, destination: str) -> float:
+        return self.routing.travel_coordinates(self._coordinates_for(origin),self._coordinates_for(destination))
+
+    def opening_hours(self, place: str, weekday: str) -> dict | None:
+        return self.hours.opening_hours(place,weekday)

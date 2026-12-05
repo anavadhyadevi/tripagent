@@ -10,10 +10,11 @@ def _distance_m(a: dict, b: dict) -> float:
     return 6_371_000 * 2 * asin(sqrt(value))
 
 
-def geocode(query: str, provider: object, ambiguity_margin: float = .1) -> dict:
+def geocode(query: str, provider: object, ambiguity_margin: float = .1, city: str | None = None) -> dict:
     """Resolve query; ask the user when similarly scored places are distant."""
     try:
-        candidates = provider.geocode(query)  # type: ignore[attr-defined]
+        search_query = f"{query}, {city}" if city and city != "SET_ME" else query
+        candidates = provider.geocode(search_query)  # type: ignore[attr-defined]
         candidates = sorted(candidates, key=lambda x: float(x.get("confidence", 0)), reverse=True)[:3]
     except Exception as exc:
         return {"ok": False, "summary": "Could not resolve place", "error": str(exc), "hint": "Retry once, or ask the user for a more specific place name."}
