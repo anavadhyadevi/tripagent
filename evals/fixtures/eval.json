@@ -1,5 +1,16 @@
 {
   "places": {
+    "college": [{"name":"College","address":"Bengaluru","lat":13.00,"lon":77.50,"confidence":0.95}],
+    "home": [{"name":"Home","address":"Bengaluru","lat":13.01,"lon":77.51,"confidence":0.95}],
+    "museum": [{"name":"Museum","address":"Bengaluru","lat":13.02,"lon":77.52,"confidence":0.95}],
+    "temple": [{"name":"Temple","address":"Bengaluru","lat":13.03,"lon":77.53,"confidence":0.95}],
+    "park": [{"name":"Park","address":"Bengaluru","lat":13.04,"lon":77.54,"confidence":0.95}],
+    "optional": [{"name":"Optional","address":"Bengaluru","lat":13.05,"lon":77.55,"confidence":0.95}],
+    "must": [{"name":"Must","address":"Bengaluru","lat":13.06,"lon":77.56,"confidence":0.95}],
+    "must a": [{"name":"Must A","address":"Bengaluru","lat":13.07,"lon":77.57,"confidence":0.95}],
+    "must b": [{"name":"Must B","address":"Bengaluru","lat":13.08,"lon":77.58,"confidence":0.95}],
+    "petrol": [{"name":"Petrol","address":"Bengaluru","lat":13.09,"lon":77.59,"confidence":0.95}],
+    "closed museum": [{"name":"Closed Museum","address":"Bengaluru","lat":13.11,"lon":77.61,"confidence":0.95}],
     "orion mall": [
       {"name":"Orion Mall North","address":"North Bengaluru","lat":13.10,"lon":77.60,"confidence":0.82},
       {"name":"Orion Mall South","address":"South Bengaluru","lat":12.90,"lon":77.50,"confidence":0.77}

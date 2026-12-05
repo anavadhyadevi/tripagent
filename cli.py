@@ -19,7 +19,7 @@ def build_agent(config: Config) -> TripAgent:
     if os.getenv("MAP_BACKEND", "live").casefold() == "fixture":
         provider=FixtureProviders()
     else:
-        provider=LiveProviderBundle()
+        provider=LiveProviderBundle(expiry_s=config.cache_expiry_seconds)
     client=create_client(config)
     reviewer=ReviewerAgent(create_client(config),provider) if config.enable_reviewer else None
     return TripAgent(client,provider=provider,max_steps=config.max_steps,context_budget=max(1000,config.num_ctx-512),approval_handler=CLIApprovalHandler(),memory=MemoryStore(),reviewer=reviewer)

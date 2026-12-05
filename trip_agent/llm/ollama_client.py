@@ -16,10 +16,11 @@ class OllamaClient:
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
         model = self.model
-        response = self._request(model, messages, tools)
+        converted=self._convert_messages(messages)
+        response = self._request(model, converted, tools)
         if response.status_code == 404 and self.fallback_model:
             model = self.fallback_model
-            response = self._request(model, messages, tools)
+            response = self._request(model, converted, tools)
         try:
             response.raise_for_status()
         except requests.HTTPError as exc:
@@ -40,3 +41,14 @@ class OllamaClient:
             return requests.post(f"{self.base_url}/api/chat", json=payload, timeout=self.timeout)
         except requests.RequestException as exc:
             raise RuntimeError(f"Could not reach Ollama at {self.base_url}: {exc}") from exc
+
+    @staticmethod
+    def _convert_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Convert normalized harness tool calls to Ollama's chat schema."""
+        converted=[]
+        for message in messages:
+            row={"role":message.get("role","user"),"content":message.get("content","")}
+            if message.get("tool_calls"):
+                row["tool_calls"]=[{"type":"function","function":{"name":call.get("name",""),"arguments":call.get("arguments",{})}} for call in message["tool_calls"]]
+            converted.append(row)
+        return converted

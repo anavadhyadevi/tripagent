@@ -31,8 +31,11 @@ with st.sidebar:
 
 settings_key=(backend,model,step_limit,traffic_buffer,reviewer_enabled,map_backend)
 if st.session_state.get("agent_settings") != settings_key:
+    if backend=="anthropic" and not model.strip():
+        st.error("Enter an Anthropic model name; LLM_MODEL is required for this backend.")
+        st.stop()
     cfg=Config.from_env(); cfg.backend=backend; cfg.model=model or cfg.model; cfg.max_steps=step_limit; cfg.traffic_buffer=traffic_buffer; cfg.enable_reviewer=reviewer_enabled
-    provider=FixtureProviders() if map_backend=="fixture" else LiveProviderBundle()
+    provider=FixtureProviders() if map_backend=="fixture" else LiveProviderBundle(expiry_s=cfg.cache_expiry_seconds)
     client=create_client(cfg)
     reviewer=ReviewerAgent(create_client(cfg),provider) if reviewer_enabled else None
     st.session_state.agent=TripAgent(client,provider=provider,max_steps=step_limit,context_budget=max(1000,cfg.num_ctx-512),approval_handler=StreamlitApprovalHandler(),memory=MemoryStore(),reviewer=reviewer)

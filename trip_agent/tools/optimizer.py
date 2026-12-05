@@ -52,7 +52,7 @@ def _schedule(req: TripRequest, stops: tuple[Stop, ...], provider: object, depar
     legs.append(Leg(origin=origin, destination=req.end, raw_min=round(raw), travel_min=travel))
     arrival_end = now + timedelta(minutes=travel)
     total = int((arrival_end - departure).total_seconds() // 60)
-    plan = Plan(plan_id=uuid4().hex[:12], order=[s.name for s in stops], timings=timings, legs=legs, departure=departure, arrival_end=arrival_end, deadline=req.deadline, total_min=total, slack_min=int((req.deadline-arrival_end).total_seconds()//60), feasible=arrival_end <= req.deadline)
+    plan = Plan(plan_id=uuid4().hex[:12], start=req.start, end=req.end, order=[s.name for s in stops], timings=timings, legs=legs, departure=departure, arrival_end=arrival_end, deadline=req.deadline, total_min=total, slack_min=int((req.deadline-arrival_end).total_seconds()//60), feasible=arrival_end <= req.deadline, traffic_buffer=req.traffic_buffer, buffer_min=req.buffer_min)
     return plan, total_wait
 
 
@@ -68,12 +68,16 @@ def optimize_route(req: TripRequest, provider: object, exclude_stops: list[str] 
         if scheduled is None:
             continue
         plan, wait = scheduled
+        required={s.name.casefold() for s in req.stops if s.priority=="must"}
+        included={s.casefold() for s in plan.order}
+        if not required.issubset(included):
+            plan.feasible=False
         if best is None or (plan.arrival_end, wait) < best[0]:
             best = ((plan.arrival_end, wait), plan)
     if best:
         result = best[1]
     else:
-        result = Plan(plan_id=uuid4().hex[:12], order=[], timings=[], legs=[], departure=departure, arrival_end=departure, deadline=req.deadline, total_min=0, slack_min=0, feasible=False)
+        result = Plan(plan_id=uuid4().hex[:12], start=req.start, end=req.end, order=[], timings=[], legs=[], departure=departure, arrival_end=departure, deadline=req.deadline, total_min=0, slack_min=0, feasible=False, traffic_buffer=req.traffic_buffer, buffer_min=req.buffer_min)
     result.proposal = bool(excluded or overrides or depart_time_override)
     result.dropped_optional = sorted(stop.name for stop in req.stops if stop.name.casefold() in excluded)
     # If infeasible, find the fastest feasible proposal that drops optional stops only.
@@ -105,23 +109,35 @@ def check_feasibility(plan: Plan, req: TripRequest) -> dict:
     expected_legs = plan.legs
     if len(expected_legs) != len(plan.order) + 1:
         violations.append("Plan does not contain one travel leg per stop and destination")
+    if len(plan.timings) != len(plan.order):
+        violations.append("Plan stop timings do not match the ordered stops")
     for index, timing in enumerate(plan.timings):
         if index >= len(expected_legs):
             break
         leg = expected_legs[index]
+        expected_name=plan.order[index] if index < len(plan.order) else ""
+        if timing.name.casefold()!=expected_name.casefold() or leg.origin.casefold()!=(req.start if index==0 else plan.order[index-1]).casefold() or leg.destination.casefold()!=timing.name.casefold():
+            violations.append(f"Route leg order mismatch at {timing.name}")
         now += timedelta(minutes=leg.travel_min)
         if timing.arrive != now or timing.leave != now + timedelta(minutes=timing.wait_min + timing.stay_min):
             violations.append(f"Timing mismatch at {timing.name}")
         stop = next((s for s in req.stops if s.name.casefold() == timing.name.casefold()), None)
+        service_start=timing.arrive+timedelta(minutes=timing.wait_min)
+        if stop and stop.open_at and service_start < _clock_on_day(stop.open_at,service_start):
+            violations.append(f"{timing.name} service starts before opening")
         if stop and stop.close_at:
-            closing = _clock_on_day(stop.close_at, timing.leave)
-            if timing.leave > closing:
-                violations.append(f"{timing.name} stay exceeds closing time")
+            closing = _clock_on_day(stop.close_at, service_start)
+            if closing <= service_start: closing += timedelta(days=1)
+            if timing.leave > closing: violations.append(f"{timing.name} stay exceeds closing time")
         now = timing.leave
     if expected_legs:
+        if expected_legs[-1].origin.casefold()!=(plan.order[-1] if plan.order else req.start).casefold() or expected_legs[-1].destination.casefold()!=req.end.casefold():
+            violations.append("Final route leg does not connect to the destination")
         now += timedelta(minutes=expected_legs[-1].travel_min)
     if now != plan.arrival_end:
         violations.append("End arrival does not match the travel legs")
+    if int((now-plan.departure).total_seconds()//60)!=plan.total_min:
+        violations.append("Total duration does not match the travel schedule")
     if now > req.deadline:
         violations.append("Deadline exceeded")
-    return {"ok": not violations, "feasible": not violations, "violations": violations, "timeline": plan.model_dump(mode="json"), "slack_min": int((req.deadline-now).total_seconds()//60), "bottleneck": max(plan.legs, key=lambda leg: leg.travel_min).destination if plan.legs else None}
+    return {"ok": not violations, "feasible": plan.feasible and not violations, "violations": violations, "timeline": plan.model_dump(mode="json"), "slack_min": int((req.deadline-now).total_seconds()//60), "bottleneck": max(plan.legs, key=lambda leg: leg.travel_min).destination if plan.legs else None}

@@ -16,6 +16,8 @@ class AgentState:
     semantic: dict[str, Any] = field(default_factory=dict)
     resolved_places: dict[str, dict[str, Any]] = field(default_factory=dict)
     unresolved_ambiguities: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    ambiguity_seen: bool = False
+    injection_flagged: bool = False
     user_messages: list[str] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
     pending: dict[str, Any] | None = None

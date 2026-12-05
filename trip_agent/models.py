@@ -54,6 +54,8 @@ class StopTiming(BaseModel):
 
 class Plan(BaseModel):
     plan_id: str
+    start: str = ""
+    end: str = ""
     order: list[str]
     timings: list[StopTiming]
     legs: list[Leg]
@@ -65,6 +67,8 @@ class Plan(BaseModel):
     feasible: bool
     dropped_optional: list[str] = Field(default_factory=list)
     proposal: bool = False
+    traffic_buffer: float = 1.3
+    buffer_min: int = 0
 
 class Violation(BaseModel):
     code: str
@@ -74,6 +78,8 @@ class Violation(BaseModel):
 def parse_clock(value: str) -> time:
     """Parse common 12/24-hour clock strings."""
     s = value.strip().lower().replace(".", "")
+    if "midnight" in s:
+        return time(0, 0)
     for fmt in ("%I:%M %p", "%I %p", "%H:%M", "%H"):
         try: return datetime.strptime(s.upper(), fmt).time()
         except ValueError: pass
@@ -84,7 +90,7 @@ def resolve_deadline(departure: datetime, value: str) -> datetime:
     """Resolve a clock deadline; midnight means the end of the departure day."""
     clock = parse_clock(value)
     normalized = value.strip().lower().replace(".", "")
-    if normalized in {"12 am", "12:00 am", "midnight"}:
+    if "midnight" in normalized or normalized in {"12 am", "12:00 am"}:
         return datetime.combine(departure.date() + timedelta(days=1), time.min, tzinfo=departure.tzinfo)
     candidate = datetime.combine(departure.date(), clock, tzinfo=departure.tzinfo)
     if candidate <= departure:

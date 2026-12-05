@@ -3,11 +3,19 @@ from trip_agent.config import Config
 from trip_agent.llm.factory import create_client
 from trip_agent.llm.scripted_client import ScriptedClient
 from trip_agent.providers.live import LiveProviderBundle
+import pytest
 
 
 def test_factory_selects_scripted_backend() -> None:
     client=create_client(Config(backend="scripted"))
     assert isinstance(client,ScriptedClient)
+
+
+def test_anthropic_environment_requires_explicit_model(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_BACKEND","anthropic")
+    monkeypatch.delenv("LLM_MODEL",raising=False)
+    with pytest.raises(ValueError,match="LLM_MODEL must be set"):
+        Config.from_env()
 
 
 def test_live_provider_bundle_geocodes_and_routes_with_mock_http(tmp_path,monkeypatch) -> None:

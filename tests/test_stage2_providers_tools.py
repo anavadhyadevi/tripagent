@@ -69,6 +69,13 @@ def test_stop_that_cannot_fit_window_produces_infeasible_plan() -> None:
     assert not plan.feasible
 
 
+def test_what_if_exclusion_never_makes_a_must_stop_feasible() -> None:
+    request=make_request([Stop(name="Temple",stay_min=20)])
+    plan=optimize_route(request,Matrix({("Start","End"):10}),exclude_stops=["Temple"])
+    assert not plan.feasible
+    assert not check_feasibility(plan,request)["feasible"]
+
+
 def test_ambiguous_geocode_returns_candidates_without_guessing() -> None:
     class Geo:
         def geocode(self, query: str) -> list[dict]:

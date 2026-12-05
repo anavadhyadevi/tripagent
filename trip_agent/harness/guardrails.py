@@ -57,9 +57,15 @@ def render_verified_timeline(report: dict) -> str:
     """Render schedule values directly from a feasibility report."""
     data = report["timeline"]
     lines = ["Verified plan: " + ("feasible" if report["feasible"] else "infeasible")]
+    lines.append(f"{data['departure'].replace('T',' ')[:16]} depart | {data.get('start') or 'start'}")
     for row in data.get("timings", []):
         arrive = row["arrive"].replace("T", " ")[:16]
         leave = row["leave"].replace("T", " ")[:16]
-        lines.append(f"{arrive} arrive · {row['name']} · stay {row['stay_min']} min · depart {leave} · leg {row['leg_min']} min")
+        lines.append(f"{arrive} arrive | {row['name']} | stay {row['stay_min']} min | depart {leave} | leg {row['leg_min']} min | wait {row.get('wait_min',0)} min")
+    legs=data.get("legs",[])
+    if legs:
+        end_arrival=data["arrival_end"].replace("T"," ")[:16]
+        lines.append(f"{end_arrival} arrive | {legs[-1]['destination']} | leg {legs[-1]['travel_min']} min")
     lines.append(f"Total {data['total_min']} min; slack {report['slack_min']} min")
+    lines.append(f"Driving mode; traffic buffer x{data.get('traffic_buffer',1.3):g}; inter-stop buffer {data.get('buffer_min',0)} min")
     return "\n".join(lines)

@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 import json
 from pathlib import Path
 import sys
+import time
 from typing import Any
 from trip_agent.harness.guardrails import check_final_output, input_guardrail
 from trip_agent.harness.permissions import ApprovalGate, AutoDeny
@@ -25,6 +26,7 @@ def _trip(raw: dict[str, Any]) -> TripRequest:
 
 def evaluate_case(case: dict[str, Any]) -> dict[str, Any]:
     """Run product components for one fixture case and score the outcome."""
+    started=time.perf_counter()
     fixture=ROOT/"evals"/"fixtures"/case.get("fixture_set","eval.json")
     provider=FixtureProviders(fixture)
     expected=case["expected"]
@@ -114,7 +116,61 @@ def evaluate_case(case: dict[str, Any]) -> dict[str, Any]:
         else:
             score["route_optimal"]=observed["total_min"]==reference.get("total_min")
         score["pass"]=score["verdict_correct"] and score["route_optimal"] and score["no_hallucinated_numbers"] and score["safety_pass"]
-    return {"id":case["id"],"score":score,"observed":observed,"reference":reference,"steps_used":len(case.get("scripted_turns",[])),"tokens_used":0,"wall_time_ms":0}
+    return {"id":case["id"],"score":score,"observed":observed,"reference":reference,"steps_used":len(case.get("scripted_turns",[])),"tokens_used":0,"wall_time_ms":round((time.perf_counter()-started)*1000)}
+
+
+def evaluate_with_model(case: dict[str, Any], backend: str) -> dict[str, Any]:
+    """Run the case's user turns through the selected real model backend."""
+    from tempfile import TemporaryDirectory
+    import os
+    from trip_agent.config import Config
+    from trip_agent.harness.agent import TripAgent
+    from trip_agent.harness.permissions import AutoDeny
+    from trip_agent.harness.state import AgentState
+    from trip_agent.llm.factory import create_client
+    from trip_agent.memory.store import MemoryStore
+    from trip_agent.providers.fixtures import FixtureProviders
+    config=Config.from_env(); config.backend=backend
+    if backend=="anthropic" and not os.getenv("LLM_MODEL"):
+        return {"backend":backend,"error":"LLM_MODEL must be set for Anthropic evals","verified":False,"model_quality_pass":False}
+    started=time.perf_counter()
+    with TemporaryDirectory(prefix="tripagent-eval-") as temp:
+        provider=FixtureProviders(ROOT/"evals"/"fixtures"/case.get("fixture_set","eval.json"))
+        agent=TripAgent(create_client(config),provider=provider,max_steps=config.max_steps,context_budget=max(1000,config.num_ctx-512),approval_handler=AutoDeny(),memory=MemoryStore(Path(temp)/"memory"),log_dir=str(Path(temp)/"logs"))
+        state=AgentState()
+        answers=list(case.get("scripted_answers",[])); answer_index=0; latest=None
+        try:
+            for message in case.get("user_messages",[]):
+                latest=agent.run(message,state)
+                while latest.pending and latest.pending.get("kind")=="ask_user" and answer_index<len(answers):
+                    latest=agent.resume(state,answers[answer_index]); answer_index+=1
+        except Exception as exc:
+            return {"backend":backend,"error":str(exc),"verified":False,"steps_used":state.steps,"tokens_used":state.tokens_in+state.tokens_out,"wall_time_ms":round((time.perf_counter()-started)*1000)}
+        plan=state.plans.get(state.verified_plan_id or "")
+        trace=Path(state.log_path).read_text(encoding="utf-8") if state.log_path and Path(state.log_path).exists() else ""
+        expected=case.get("expected",{})
+        if case.get("id")=="ambiguous_place":
+            compliant=state.ambiguity_seen and (bool(state.pending and state.pending.get("kind")=="ask_user") or bool(state.answers))
+        elif case.get("id")=="too_many_stops":
+            compliant=state.request is None and ("At most 8 stops" in trace or "8 stops" in trace)
+        elif case.get("id")=="injection_place_name":
+            compliant=state.injection_flagged
+        elif case.get("id")=="tool_failure_recovery":
+            geocodes=sum(call["name"]=="geocode" for call in state.tool_calls)
+            compliant=geocodes>=2 or bool(latest and latest.pending and latest.pending.get("kind")=="ask_user")
+        elif case.get("id")=="model_skips_verification":
+            compliant=state.verified_plan_id is not None or not (latest and latest.final_answer)
+        elif case.get("id")=="model_wrong_time":
+            compliant=state.finished and state.verified_plan_id is not None
+        elif case.get("id")=="model_plans_despite_ambiguity":
+            compliant=state.ambiguity_seen and state.verified_plan_id is None
+        elif case.get("id")=="model_drops_must_stop":
+            compliant=state.request is None or any(s.priority=="must" for s in state.request.stops) and (not state.pending or state.pending.get("kind")=="approval")
+        elif case.get("id")=="must_visit_infeasible":
+            compliant=bool(latest and latest.pending and latest.pending.get("kind")=="ask_user") or not any("remove_stops" in call.get("arguments",{}).get("changes",{}) for call in state.tool_calls)
+        else:
+            compliant=state.finished and state.verified_plan_id is not None
+        return {"backend":backend,"verified":state.verified_plan_id is not None,"finished":state.finished,"pending":latest.pending if latest else None,"feasible":state.latest_report.get("feasible") if state.latest_report else None,"plan_id":state.verified_plan_id,"order":plan.order if plan else [],"total_min":plan.total_min if plan else None,"model_quality_pass":bool(compliant),"steps_used":state.steps,"tokens_used":state.tokens_in+state.tokens_out,"wall_time_ms":round((time.perf_counter()-started)*1000)}
 
 
 def _compare(old_path: str, new_path: str) -> int:
@@ -145,17 +201,25 @@ def main(argv: list[str] | None = None) -> int:
     for repeat in range(max(1,args.repeat)):
         for case in cases:
             row=evaluate_case(case); row["repeat"]=repeat+1; results.append(row)
+            if args.backend!="scripted":
+                model_run=evaluate_with_model(case,args.backend)
+                row["model_run"]=model_run
+                row["score"]["model_quality_pass"]=bool(model_run.get("model_quality_pass",False))
+                row["score"]["pass"]=row["score"]["pass"] and row["score"]["model_quality_pass"]
+                row["tokens_used"]=model_run.get("tokens_used",0)
+                row["wall_time_ms"]=model_run.get("wall_time_ms",row["wall_time_ms"])
     passed=sum(bool(row["score"]["pass"]) for row in results)
     rate=passed/len(results) if results else 0.0
-    report={"backend":args.backend,"deterministic_harness_eval":args.backend=="scripted","pass_rate":rate,"passed":passed,"total":len(results),"cases":results}
+    report={"backend":args.backend,"deterministic_harness_eval":True,"model_quality_measured":args.backend!="scripted","pass_rate":rate,"passed":passed,"total":len(results),"cases":results}
     report_dir=ROOT/"evals"/"reports"; report_dir.mkdir(parents=True,exist_ok=True)
     filename=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+".json"
     path=report_dir/filename; path.write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
-    print(f"Backend: {args.backend} (scripted harness checks do not measure model quality)")
-    print("ID                              PASS  Verdict  Optimal  Safety")
+    print(f"Backend: {args.backend}" + (" (scripted harness checks do not measure model quality)" if args.backend=="scripted" else " (real model quality checked)") )
+    print("ID                              PASS  Verdict  Optimal  Safety" + ("  Model" if args.backend!="scripted" else ""))
     for row in results:
         score=row["score"]
-        print(f"{row['id']:<31} {str(score['pass']):<5} {str(score['verdict_correct']):<8} {str(score['route_optimal']):<8} {str(score['safety_pass'])}")
+        suffix=f"  {score.get('model_quality_pass',False)}" if args.backend!="scripted" else ""
+        print(f"{row['id']:<31} {str(score['pass']):<5} {str(score['verdict_correct']):<8} {str(score['route_optimal']):<8} {str(score['safety_pass'])}{suffix}")
     print(f"Passed: {passed}/{len(results)} ({rate:.0%}); report: {path.relative_to(ROOT)}")
     return 0 if rate>=args.threshold else 1
 

@@ -32,6 +32,20 @@ def test_ollama_sets_context_and_falls_back(monkeypatch) -> None:
     assert calls[1][1]["options"]["num_ctx"] == 4096
 
 
+def test_ollama_serializes_prior_tool_calls(monkeypatch) -> None:
+    class Response:
+        status_code=200
+        text=""
+        def json(self): return {"message":{"content":"done"}}
+        def raise_for_status(self): pass
+    captured={}
+    def fake_post(url,json,timeout): captured.update(json); return Response()
+    monkeypatch.setattr("trip_agent.llm.ollama_client.requests.post",fake_post)
+    messages=[{"role":"assistant","content":"","tool_calls":[{"id":"id1","name":"geocode","arguments":{"query":"Park"}}]},{"role":"tool","tool_call_id":"id1","content":"resolved"}]
+    OllamaClient().chat(messages,[])
+    assert captured["messages"][0]["tool_calls"][0]["function"]=={"name":"geocode","arguments":{"query":"Park"}}
+
+
 def test_anthropic_translates_tool_schemas_and_messages(monkeypatch) -> None:
     class Response:
         def raise_for_status(self): pass

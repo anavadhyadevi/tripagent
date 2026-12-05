@@ -1,5 +1,6 @@
 """Small context builder that keeps constraints and recent interactions."""
 from __future__ import annotations
+import json
 from typing import Any
 from trip_agent.harness.prompts import MAIN_SYSTEM_PROMPT
 
@@ -15,7 +16,7 @@ class ContextBuilder:
         self.budget_tokens = budget_tokens
         self.keep_recent = keep_recent
 
-    def build(self, messages: list[dict[str, Any]], state_block: str, memories: list[str] | None = None, procedures: str = "") -> list[dict[str, str]]:
+    def build(self, messages: list[dict[str, Any]], state_block: str, memories: list[str] | None = None, procedures: str = "") -> list[dict[str, Any]]:
         fixed = MAIN_SYSTEM_PROMPT + "\n\nTRIP STATE\n" + state_block
         extras = "\n\nPROCEDURES\n" + procedures if procedures else ""
         if memories:
@@ -26,10 +27,14 @@ class ContextBuilder:
         summary = self._summarize(old)
         result = [{"role":"system","content":fixed + extras + ("\n\nRUNNING SUMMARY\n" + summary if summary else "")}]
         token_total = sum(estimate_tokens(x["content"]) for x in result)
-        accepted: list[dict[str,str]] = []
+        accepted: list[dict[str,Any]] = []
         for message in reversed(recent):
-            compact = {"role":str(message.get("role","user")),"content":self._content(message)}
-            cost = estimate_tokens(compact["content"])
+            compact: dict[str,Any] = {"role":str(message.get("role","user")),"content":self._content(message)}
+            if message.get("tool_calls"):
+                compact["tool_calls"]=message["tool_calls"]
+            if message.get("tool_call_id"):
+                compact["tool_call_id"]=message["tool_call_id"]
+            cost = estimate_tokens(compact["content"] + json.dumps(compact.get("tool_calls",[]),ensure_ascii=False))
             if token_total + cost > self.budget_tokens:
                 available = max(0, self.budget_tokens - token_total)
                 if available:
