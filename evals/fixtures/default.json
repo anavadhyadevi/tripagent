@@ -1,0 +1,18 @@
+{
+  "places": {
+    "orion mall": [
+      {"name":"Orion Mall","address":"Brigade Gateway, Bengaluru","lat":13.0108,"lon":77.5553,"confidence":0.92}
+    ]
+  },
+  "travel": {
+    "college": {"museum": 20, "temple": 12, "home": 35},
+    "museum": {"temple": 10, "home": 24},
+    "temple": {"museum": 11, "home": 16},
+    "home": {"museum": 24, "temple": 16},
+    "start": {"stop": 10, "end": 15},
+    "stop": {"end": 10}
+  },
+  "hours": {
+    "museum": {"open_at":"09:00", "close_at":"18:00"}
+  }
+}
