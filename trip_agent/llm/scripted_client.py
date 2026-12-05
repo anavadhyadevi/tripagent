@@ -7,7 +7,7 @@ from trip_agent.llm.base import LLMResponse
 
 class ScriptedClient:
     """Replay scripted responses in order without model access."""
-    def __init__(self, turns: list[dict[str, Any]]) -> None:
+    def __init__(self, turns: list[Any]) -> None:
         self._turns = deque(turns)
         self.calls: list[dict[str, Any]] = []
 
@@ -16,6 +16,8 @@ class ScriptedClient:
         if not self._turns:
             return LLMResponse(text="I need more information to continue.")
         turn = self._turns.popleft()
+        if callable(turn):
+            turn = turn(messages, tools)
         return LLMResponse(text=str(turn.get("text", "")), tool_calls=list(turn.get("tool_calls", [])), tokens_in=int(turn.get("tokens_in", 0)), tokens_out=int(turn.get("tokens_out", 0)), raw=turn)
 
     @property

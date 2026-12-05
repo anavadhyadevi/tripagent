@@ -30,4 +30,5 @@ class AgentState:
     tokens_in: int = 0
     tokens_out: int = 0
     run_id: str = field(default_factory=lambda: uuid4().hex)
+    log_path: str = ""
     finished: bool = False

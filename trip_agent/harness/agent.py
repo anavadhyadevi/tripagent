@@ -24,7 +24,7 @@ class RunResult:
         self.steps, self.tool_calls = state.steps, list(state.tool_calls)
         self.tokens_used = state.tokens_in + state.tokens_out
         self.wall_time_s = 0.0
-        self.log_path = str(PathLogger.path(state))
+        self.log_path = state.log_path or str(PathLogger.path(state))
 
     def as_dict(self) -> dict[str, Any]:
         return {"final_answer":self.final_answer,"final_plan":self.final_plan.model_dump(mode="json") if self.final_plan else None,"steps_used":self.steps,"tool_calls":self.tool_calls,"tokens_used":self.tokens_used,"pending":self.pending,"log_path":self.log_path}
@@ -39,7 +39,7 @@ class PathLogger:
 
 class TripAgent:
     """Main agent harness; it never blocks on user input."""
-    def __init__(self, client: LLMClient, registry: ToolRegistry | None = None, *, provider: object | None = None, max_steps: int = 12, context_budget: int = 6000, approval_handler: Any = None, memory: Any = None, reviewer: Any = None) -> None:
+    def __init__(self, client: LLMClient, registry: ToolRegistry | None = None, *, provider: object | None = None, max_steps: int = 12, context_budget: int = 6000, approval_handler: Any = None, memory: Any = None, reviewer: Any = None, log_dir: str = "logs") -> None:
         self.client, self.max_steps = client, max_steps
         self.context_builder = ContextBuilder(context_budget)
         self.memory = memory
@@ -47,10 +47,12 @@ class TripAgent:
         self._provider = provider
         self._plans: dict[str, Plan] = {}
         self._approval_handler = approval_handler or CLIApprovalHandler()
+        self.log_dir = log_dir
         self._registry = registry
 
     def _components(self, state: AgentState) -> tuple[ToolRegistry, StepLogger, ApprovalGate]:
-        logger = StepLogger(state.run_id)
+        logger = StepLogger(state.run_id, self.log_dir)
+        state.log_path = str(logger.path)
         self._plans = state.plans
         if self.memory and not state.semantic:
             state.semantic = self.memory.semantic()
@@ -172,7 +174,8 @@ class TripAgent:
                     state.finished = True
                     if self.memory and state.request:
                         self.memory.record_episode(self._request_summary(state.request), "feasible" if state.latest_report and state.latest_report.get("feasible") else "infeasible")
-                    return RunResult(state, render_verified_timeline(state.latest_report) + ("\n" + response.text if response.text else ""))
+                    commentary = json.loads(response.text).get("commentary", "")
+                    return RunResult(state, render_verified_timeline(state.latest_report) + ("\n" + commentary if commentary else ""))
                 correction_rounds += 1
                 if correction_rounds <= 2:
                     state.messages.append({"role":"system","content":f"OUTPUT GUARDRAIL: {verdict['reason']}. Continue with tools or return the required structured JSON { { 'plan_id': 'verified id', 'verdict': True } }."})
