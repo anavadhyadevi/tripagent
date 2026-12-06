@@ -7,7 +7,7 @@ from trip_agent.llm.base import LLMResponse
 
 class OllamaClient:
     """Call local Ollama over HTTP; qwen3 falls back to llama3.1 if absent."""
-    def __init__(self, model: str = "qwen3", base_url: str = "http://localhost:11434", num_ctx: int = 8192, timeout: int = 120) -> None:
+    def __init__(self, model: str = "qwen3", base_url: str = "http://localhost:11434", num_ctx: int = 8192, timeout: int = 600) -> None:
         self.model = model
         self.fallback_model = "llama3.1" if model == "qwen3" else None
         self.base_url = base_url.rstrip("/")
@@ -34,7 +34,7 @@ class OllamaClient:
         return LLMResponse(text=message.get("content", ""), tool_calls=calls, tokens_in=int(data.get("prompt_eval_count", 0)), tokens_out=int(data.get("eval_count", 0)), raw=data)
 
     def _request(self, model: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> requests.Response:
-        payload: dict[str, Any] = {"model": model, "messages": messages, "stream": False, "options": {"num_ctx": self.num_ctx}}
+        payload: dict[str, Any] = {"model": model, "messages": messages, "stream": False, "think": False, "options": {"num_ctx": self.num_ctx}}
         if tools:
             payload["tools"] = tools
         try:
